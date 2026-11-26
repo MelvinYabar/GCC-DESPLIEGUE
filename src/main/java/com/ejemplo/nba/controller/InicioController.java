@@ -14,7 +14,9 @@ public class InicioController {
                 "aplicacion", "NBA Jugadores API",
                 "estado", "La aplicacion esta funcionando correctamente",
                 "get", "GET /api/jugadores - Lista todos los jugadores",
-                "post", "POST /api/jugadores - Registra un nuevo jugador"
+                "post", "POST /api/jugadores - Registra un nuevo jugador",
+                "put", "PUT /api/jugadores/{id} - Actualiza un jugador",
+                "delete", "DELETE /api/jugadores/{id} - Elimina un jugador"
         );
     }
 }

@@ -3,9 +3,19 @@ package com.ejemplo.nba.model;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Min;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 
+@Entity
+@Table(name = "jugadores")
 public class Jugador {
 
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
     @NotBlank(message = "El nombre es obligatorio")
@@ -20,6 +30,9 @@ public class Jugador {
     @DecimalMin(value = "0.0", message = "Los puntos no pueden ser negativos")
     @DecimalMax(value = "100.0", message = "Los puntos no pueden superar 100")
     private double puntosPorPartido;
+
+    @Min(value = 0, message = "El numero de triples no puede ser negativo")
+    private int numeroTriples;
 
     public Jugador() {
     }
@@ -70,5 +83,13 @@ public class Jugador {
 
     public void setPuntosPorPartido(double puntosPorPartido) {
         this.puntosPorPartido = puntosPorPartido;
+    }
+
+    public int getNumeroTriples() {
+        return numeroTriples;
+    }
+
+    public void setNumeroTriples(int numeroTriples) {
+        this.numeroTriples = numeroTriples;
     }
 }

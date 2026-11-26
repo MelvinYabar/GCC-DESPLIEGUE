@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <base target="_top">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #edf0f5; color: #172238; font: 16px system-ui, sans-serif; }
+    main { max-width: 970px; margin: auto; padding: 34px 20px; }
+    h1 { margin: 0; font-size: clamp(2rem, 5vw, 3rem); }
+    header { background: #172238; color: white; padding: 24px; border-radius: 12px; }
+    header p { margin: 8px 0 0; color: #e2e8f0; }
+    section { margin-top: 20px; padding: 20px; background: white; border-radius: 12px; }
+    h2 { margin: 0 0 14px; }
+    fieldset { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 13px; padding: 0; border: 0; margin: 0; }
+    label { display: grid; gap: 5px; font-weight: 600; }
+    input { width: 100%; border: 1px solid #aeb8c8; border-radius: 6px; padding: 8px; font: inherit; }
+    button { padding: 7px 12px; border: 1px solid #aeb8c8; background: white; color: #172238; border-radius: 6px; cursor: pointer; font: inherit; }
+    button:disabled { opacity: .5; cursor: wait; }
+    #guardar { background: #204a91; color: white; border-color: #204a91; }
+    .eliminar { color: #952b31; }
+    .acciones { display: flex; flex-wrap: wrap; gap: 8px; }
+    form .acciones { margin-top: 14px; }
+    .tabla { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; text-align: left; }
+    th, td { border-bottom: 1px solid #e2e8f0; padding: 10px; }
+    th { background: #f1f4f8; }
+    #mensaje { min-height: 1.4em; margin: 12px 0 0; }
+    #mensaje.error { color: #952b31; }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Registro NBA</h1>
+    <p>Consulta y administra jugadores.</p>
+  </header>
+  <section>
+    <h2 id="titulo">Nuevo jugador</h2>
+    <form id="formulario">
+      <fieldset>
+        <label>Nombre <input name="nombre" required></label>
+        <label>Equipo <input name="equipo" required></label>
+        <label>Posición <input name="posicion" required></label>
+        <label>Puntos por partido <input name="puntosPorPartido" type="number" min="0" max="100" step="0.1" required></label>
+        <label>Número de triples <input name="numeroTriples" type="number" min="0" max="2147483647" step="1" required></label>
+      </fieldset>
+      <div class="acciones">
+        <button id="guardar" type="submit">Registrar</button>
+        <button id="cancelar" type="button" hidden>Cancelar edición</button>
+      </div>
+    </form>
+    <p id="mensaje" role="status" aria-live="polite"></p>
+  </section>
+  <section>
+    <h2>Jugadores registrados</h2>
+    <div class="tabla">
+      <table>
+        <thead><tr><th>ID</th><th>Nombre</th><th>Equipo</th><th>Posición</th><th>Puntos/partido</th><th>Triples</th><th>Acciones</th></tr></thead>
+        <tbody id="lista"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+<script>
+  const formulario = document.getElementById('formulario');
+  const campos = ['nombre', 'equipo', 'posicion', 'puntosPorPartido', 'numeroTriples'];
+  const lista = document.getElementById('lista');
+  const mensaje = document.getElementById('mensaje');
+  const titulo = document.getElementById('titulo');
+  const guardar = document.getElementById('guardar');
+  const cancelar = document.getElementById('cancelar');
+  let idEnEdicion = null;
+
+  function mostrarMensaje(texto, error = false) {
+    mensaje.textContent = texto;
+    mensaje.classList.toggle('error', error);
+  }
+
+  function bloquear(estado) {
+    document.querySelector('fieldset').disabled = estado;
+    document.querySelectorAll('button').forEach(boton => boton.disabled = estado);
+  }
+
+  function manejarError(error) {
+    bloquear(false);
+    mostrarMensaje(error.message, true);
+  }
+
+  function cargarJugadores(aviso = '') {
+    bloquear(true);
+    mostrarMensaje(aviso ? aviso + ' Actualizando la lista…' : 'Cargando jugadores…');
+    google.script.run.withSuccessHandler(jugadores => {
+      dibujarTabla(jugadores);
+      bloquear(false);
+      mostrarMensaje(aviso);
+    }).withFailureHandler(manejarError).listarJugadores();
+  }
+
+  function botonDeFila(texto, accion) {
+    const boton = document.createElement('button');
+    boton.textContent = texto;
+    boton.addEventListener('click', accion);
+    return boton;
+  }
+
+  function dibujarTabla(jugadores) {
+    lista.replaceChildren();
+    if (!jugadores.length) {
+      const celda = lista.insertRow().insertCell();
+      celda.colSpan = 7;
+      celda.textContent = 'Aún no hay jugadores. Registra el primero en el formulario.';
+    }
+
+    jugadores.forEach(jugador => {
+      const fila = lista.insertRow();
+      ['id', ...campos].forEach(campo => fila.insertCell().textContent = jugador[campo]);
+      const acciones = fila.insertCell();
+      const botones = document.createElement('div');
+      botones.className = 'acciones';
+      const eliminar = botonDeFila('Eliminar', () => confirmarEliminacion(jugador));
+      eliminar.className = 'eliminar';
+      botones.append(botonDeFila('Editar', () => editar(jugador)), eliminar);
+      acciones.append(botones);
+    });
+  }
+
+  function editar(jugador) {
+    idEnEdicion = jugador.id;
+    campos.forEach(campo => formulario.elements[campo].value = jugador[campo]);
+    titulo.textContent = 'Editar jugador #' + jugador.id;
+    guardar.textContent = 'Guardar cambios';
+    cancelar.hidden = false;
+    formulario.elements.nombre.focus();
+  }
+
+  function limpiar() {
+    idEnEdicion = null;
+    formulario.reset();
+    titulo.textContent = 'Nuevo jugador';
+    guardar.textContent = 'Registrar';
+    cancelar.hidden = true;
+  }
+
+  function confirmarEliminacion(jugador) {
+    if (!window.confirm('¿Eliminar a ' + jugador.nombre + '?')) return;
+    bloquear(true);
+    google.script.run.withSuccessHandler(() => {
+      if (idEnEdicion === jugador.id) limpiar();
+      cargarJugadores('Jugador eliminado.');
+    }).withFailureHandler(manejarError).eliminarJugador(jugador.id);
+  }
+
+  cancelar.addEventListener('click', limpiar);
+  formulario.addEventListener('submit', evento => {
+    evento.preventDefault();
+    const datos = {
+      nombre: formulario.elements.nombre.value.trim(),
+      equipo: formulario.elements.equipo.value.trim(),
+      posicion: formulario.elements.posicion.value.trim(),
+      puntosPorPartido: formulario.elements.puntosPorPartido.valueAsNumber,
+      numeroTriples: formulario.elements.numeroTriples.valueAsNumber
+    };
+    const aviso = idEnEdicion ? 'Jugador actualizado.' : 'Jugador registrado.';
+    bloquear(true);
+    google.script.run.withSuccessHandler(() => {
+      limpiar();
+      cargarJugadores(aviso);
+    }).withFailureHandler(manejarError).guardarJugador(idEnEdicion, datos);
+  });
+  cargarJugadores();
+</script>
+</body>
+</html>

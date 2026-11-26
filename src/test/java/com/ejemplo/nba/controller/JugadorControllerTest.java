@@ -12,12 +12,17 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.util.Map;
 
 import static org.hamcrest.Matchers.hasSize;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
+@SpringBootTest(properties = {
+        "spring.datasource.url=jdbc:h2:mem:nba-test",
+        "spring.jpa.hibernate.ddl-auto=create-drop"
+})
 @AutoConfigureMockMvc
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_EACH_TEST_METHOD)
 class JugadorControllerTest {
@@ -37,27 +42,50 @@ class JugadorControllerTest {
     }
 
     @Test
-    void debeListarLosJugadoresIniciales() throws Exception {
+    void debeListarUnaBaseVacia() throws Exception {
         mockMvc.perform(get("/api/jugadores"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(2)))
-                .andExpect(jsonPath("$[0].nombre").value("Michael Jordan"));
+                .andExpect(jsonPath("$", hasSize(0)));
     }
 
     @Test
-    void debeRegistrarUnJugador() throws Exception {
+    void debeCompletarElCrudDeUnJugador() throws Exception {
         Map<String, Object> jugador = Map.of(
                 "nombre", "LeBron James",
                 "equipo", "Los Angeles Lakers",
                 "posicion", "Alero",
-                "puntosPorPartido", 27.1
+                "puntosPorPartido", 27.1,
+                "numeroTriples", 45
         );
 
-        mockMvc.perform(post("/api/jugadores")
+        String respuesta = mockMvc.perform(post("/api/jugadores")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(jugador)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.id").value(3))
-                .andExpect(jsonPath("$.nombre").value("LeBron James"));
+                .andExpect(jsonPath("$.nombre").value("LeBron James"))
+                .andExpect(jsonPath("$.numeroTriples").value(45))
+                .andReturn().getResponse().getContentAsString();
+
+        long id = objectMapper.readTree(respuesta).get("id").asLong();
+        mockMvc.perform(get("/api/jugadores"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(id));
+
+        var cambios = new java.util.HashMap<>(jugador);
+        cambios.put("numeroTriples", 46);
+        mockMvc.perform(put("/api/jugadores/{id}", id)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(cambios)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.numeroTriples").value(46));
+
+        mockMvc.perform(get("/api/jugadores"))
+                .andExpect(jsonPath("$[0].numeroTriples").value(46));
+        mockMvc.perform(delete("/api/jugadores/{id}", id))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/jugadores"))
+                .andExpect(jsonPath("$", hasSize(0)));
+        mockMvc.perform(delete("/api/jugadores/{id}", id))
+                .andExpect(status().isNotFound());
     }
 }
